@@ -14,8 +14,6 @@ ALLOWED_ACTIONS = {
     "look_left",
     "look_right",
     "approach_focus",
-    "track_moving",
-    "center_static",
 }
 
 ACTION_ALIASES = {
@@ -40,12 +38,6 @@ ACTION_ALIASES = {
     "move_close_focus": "approach_focus",
     "靠近注视": "approach_focus",
     "近景对焦": "approach_focus",
-    "track_moving": "track_moving",
-    "跟踪移动物体": "track_moving",
-    "跟踪": "track_moving",
-    "center_static": "center_static",
-    "注视静止物体": "center_static",
-    "保持居中": "center_static",
 }
 
 
@@ -84,10 +76,10 @@ def extract_json_block(text: str) -> Optional[Any]:
         pass
 
     patterns = [
-        r"```json\\s*(\\{.*?\\})\\s*```",
-        r"```json\\s*(\\[.*?\\])\\s*```",
-        r"(\\{.*\\})",
-        r"(\\[.*\\])",
+        r"```json\s*(\{.*?\})\s*```",
+        r"```json\s*(\[.*?\])\s*```",
+        r"(\{.*\})",
+        r"(\[.*\])",
     ]
     for pattern in patterns:
         m = re.search(pattern, text, flags=re.DOTALL)
@@ -142,10 +134,6 @@ def normalize_action(action_raw: Any) -> str:
         return "look_right"
     if "approach" in lower or "near" in lower or "靠近" in raw or "近" in raw:
         return "approach_focus"
-    if "track" in lower or "moving" in lower or "跟踪" in raw or "移动" in raw:
-        return "track_moving"
-    if "center" in lower or "static" in lower or "居中" in raw or "静止" in raw:
-        return "center_static"
     return ""
 
 
@@ -156,8 +144,6 @@ def default_action_text(action_type: str, lang: str) -> str:
         "look_left": "向左转头，平滑地把视角转向左侧",
         "look_right": "向右转头，平滑地把视角转向右侧",
         "approach_focus": "镜头轻微靠近并注视近处主体，突出近景主体",
-        "track_moving": "稳定跟踪画面中主要移动物体，使其持续位于关注区域",
-        "center_static": "注视并微调镜头，让静止主体保持在画面中央",
     }
     en_map = {
         "look_up": "raise the head and rotate the camera upward to reveal upper regions",
@@ -165,8 +151,6 @@ def default_action_text(action_type: str, lang: str) -> str:
         "look_left": "turn the head left and smoothly yaw the camera to the left",
         "look_right": "turn the head right and smoothly yaw the camera to the right",
         "approach_focus": "move slightly closer and focus attention on a near foreground subject",
-        "track_moving": "steadily track the main moving object so it stays in the attention area",
-        "center_static": "fixate on a static subject and keep it near the center with subtle camera adjustment",
     }
     return (en_map if lang == "en" else zh_map).get(action_type, "")
 
@@ -178,8 +162,6 @@ def default_expected_text(action_type: str, lang: str) -> str:
         "look_left": "左侧物体逐步进入中心，右侧元素相对移出，视角过渡自然",
         "look_right": "右侧物体逐步进入中心，左侧元素相对移出，视角过渡自然",
         "approach_focus": "近处主体更大更清晰，背景层次被拉开并产生明显景深",
-        "track_moving": "移动主体保持清晰且稳定，背景随运动产生自然视差",
-        "center_static": "静止主体持续保持在画面中央附近，画面稳定且主次关系明确",
     }
     en_map = {
         "look_up": "upper structures enter the frame while lower elements recede with natural spatial change",
@@ -187,8 +169,6 @@ def default_expected_text(action_type: str, lang: str) -> str:
         "look_left": "left-side objects move toward center while right-side elements slide out naturally",
         "look_right": "right-side objects move toward center while left-side elements slide out naturally",
         "approach_focus": "the near subject appears larger and sharper while background layers separate with depth",
-        "track_moving": "the moving subject stays clear and stable as the background shows natural parallax",
-        "center_static": "the static subject remains near the frame center with stable composition",
     }
     return (en_map if lang == "en" else zh_map).get(action_type, "")
 
@@ -198,21 +178,12 @@ def compose_prompt(scene_desc: str, action_text: str, expected_text: str, lang: 
     action_text = safe_text(action_text)
     expected_text = safe_text(expected_text)
 
-    if lang == "en":
-        base_scene = scene_desc or "a clear and well-lit scene with identifiable foreground and background"
-        return (
-            f"A realistic first-person POV shot. The initial frame shows {base_scene}. "
-            f"The camera then {action_text}. During the movement, {expected_text}. "
-            "Foreground and background shift smoothly with coherent perspective and motion cues. "
-            "High resolution, realistic lighting, and clear texture details."
-        )
-
-    base_scene = scene_desc or "一个清晰明亮、前后景层次明确的场景"
+    base_scene = scene_desc or "a clear and well-lit scene with identifiable foreground and background"
     return (
-        f"这是一段真实感第一人称视角画面。初始画面中，{base_scene}。"
-        f"随后镜头{action_text}。在运动过程中，{expected_text}。"
-        "前景与背景随视角变化产生自然位移和透视变化。"
-        "整体要求高分辨率、真实光照与清晰纹理。"
+        f"A realistic POV shot in {base_scene}. "
+        f"The camera {action_text}. "
+        f"As the camera moves, {expected_text}. "
+        "High resolution, realistic lighting."
     )
 
 
@@ -241,32 +212,32 @@ def build_quality_instruction(lang: str, max_prompts: int, caption: str) -> str:
 
     if lang == "en":
         return f"""
-You are an i2v (image-to-video) image quality and suitability judge.
+You are an i2v (image-to-video) image quality and viewpoint direction judge.
 
 Goal:
 1. Judge image quality first.
-2. For high-quality images, decide suitable camera interaction actions.
+2. For high-quality images, analyze the CURRENT VIEWPOINT to decide which directions the camera could naturally turn.
 
-Quality must prioritize:
+Quality criteria:
 - sharp and clear image
 - bright and usable lighting
 - not severely blurred, over/under exposed, noisy
 
-Suitability criteria (at least one):
-- border objects are incomplete and surrounding scene can be inferred,
-- there is a large-motion or flying object suitable for tracking,
-- there is a suitable object to keep near center.
+Viewpoint direction analysis — judge ONLY from the current camera perspective:
+- look_left: the scene's spatial layout suggests meaningful content extends to the left (e.g. the scene continues leftward, or the current framing leans right)
+- look_right: the scene's spatial layout suggests meaningful content extends to the right
+- look_up: the current viewpoint is angled slightly downward or level, and looking up would reveal sky, ceiling, upper structures, or higher parts of the scene
+- look_down: the current viewpoint is angled slightly upward or level, and looking down would reveal ground, floor, lower objects, or closer foreground
+- approach_focus: there is a clear foreground subject that would benefit from moving closer
+
+Select 1 to {max_prompts} directions that are MOST NATURAL given the current viewpoint. Do NOT select a direction if the current view already fully shows that side.
 
 Allowed action_type enum ONLY:
 - look_up
 - look_down
 - look_left
 - look_right
-- approach_focus   (move closer and focus attention on near subject)
-- track_moving
-- center_static
-
-Do not output focus_far.
+- approach_focus
 
 Output JSON only:
 {{
@@ -274,7 +245,7 @@ Output JSON only:
   "quality_score": 0-10,
   "quality_reasons": ["..."],
   "suitable": true or false,
-  "suitability_reasons": ["..."],
+  "suitability_reasons": ["why these directions are natural from the current viewpoint"],
   "recommended_actions": ["1 to {max_prompts} action_type values, unique"]
 }}
 
@@ -285,21 +256,25 @@ Reference caption (secondary only):
 """.strip()
 
     return f"""
-你是 i2v（image-to-video）图像质量与适配性判断助手。
+你是 i2v（image-to-video）图像质量与视角方向判断助手。
 
 目标：
 1. 先判断画面质量。
-2. 对质量高的图片，判断适合的视角/焦点交互动作。
+2. 对质量高的图片，根据当前视角分析镜头应该自然地朝哪些方向转动。
 
-质量优先标准：
+质量标准：
 - 画面清晰锐利
 - 光线明亮可用
 - 不能严重模糊、曝光异常、噪点严重
 
-适合标准（至少满足一条）：
-- 画面边界有不完整物体，且可推断周围场景；
-- 画面中有大幅移动或飞行物体，适合跟踪；
-- 画面中有适合保持在视野中央的主体。
+视角方向分析 — 仅根据当前画面的视角判断：
+- look_left：当前画面的空间布局表明左侧有有意义的延伸内容（如场景向左延续，或构图偏右）
+- look_right：当前画面的空间布局表明右侧有有意义的延伸内容
+- look_up：当前视角略微朝下或水平，向上看能看到天空、天花板、高处结构等
+- look_down：当前视角略微朝上或水平，向下看能看到地面、地板、低处物体或前景细节
+- approach_focus：画面中有明确的前景主体，靠近它能获得更好的细节
+
+从当前视角出发，选择 1 到 {max_prompts} 个最自然的方向。如果当前画面已经完整展示了某个方向，则不要选择该方向。
 
 action_type 只能从以下枚举选择：
 - look_up
@@ -307,10 +282,6 @@ action_type 只能从以下枚举选择：
 - look_left
 - look_right
 - approach_focus（靠近并注视近处主体）
-- track_moving
-- center_static
-
-禁止输出 focus_far。
 
 只输出 JSON：
 {{
@@ -318,7 +289,7 @@ action_type 只能从以下枚举选择：
   "quality_score": 0-10,
   "quality_reasons": ["..."],
   "suitable": true 或 false,
-  "suitability_reasons": ["..."],
+  "suitability_reasons": ["从当前视角出发，为什么这些方向是自然的"],
   "recommended_actions": ["1 到 {max_prompts} 个动作枚举值，互不重复"]
 }}
 
@@ -333,6 +304,15 @@ def build_prompt_instruction(lang: str, max_prompts: int, caption: str, recommen
     caption = safe_text(caption)
     action_list = recommended_actions if recommended_actions else sorted(ALLOWED_ACTIONS)
     action_text = ", ".join(action_list)
+
+    example_prompt = (
+        "A realistic POV shot inside a garage. The camera rotates smoothly to the right. "
+        "The video starts focused on a white wall with a person's shadow and a yellow kayak "
+        "hanging from the ceiling on the left, and storage shelves filled with colorful bins "
+        "in the back. As the camera pans right, the view reveals more of the silver car parked "
+        "on the right side, showing its side profile and windows, while the cluttered shelves "
+        "move to the left side of the frame. High resolution, realistic lighting."
+    )
 
     if lang == "en":
         return f"""
@@ -349,7 +329,21 @@ Requirements:
   - interaction_action
   - expected_result
   - final_prompt
-- final_prompt must be a natural paragraph for realistic POV video generation.
+
+final_prompt MUST follow this structure (study the example carefully):
+1. "A realistic POV shot [location/setting]." — establish the scene.
+2. "The camera [action description]." — describe the camera movement.
+3. "The video starts focused on [initial view details]." — describe what is visible in the starting frame.
+4. "As the camera [movement], the view reveals [new elements entering the frame], while [old elements exiting or shifting]." — describe the transition and what changes.
+5. "High resolution, realistic lighting." — quality suffix.
+
+Example final_prompt (look_right):
+"{example_prompt}"
+
+Key points:
+- Describe CONCRETE objects, colors, textures, spatial positions — not abstract concepts.
+- Describe what ENTERS and what EXITS the frame during camera movement.
+- Keep it as one natural paragraph, no bullet points.
 
 Return JSON only:
 {{
@@ -382,7 +376,22 @@ Reference caption:
   - interaction_action
   - expected_result
   - final_prompt
-- final_prompt 必须是可用于真实感第一人称视频生成的自然段落。
+
+final_prompt 必须严格遵循以下结构（请仔细研究范例）：
+1. "A realistic POV shot [场所/环境]." — 建立场景。
+2. "The camera [运镜描述]." — 描述镜头运动。
+3. "The video starts focused on [初始画面细节]." — 描述起始帧中可见的内容。
+4. "As the camera [运动], the view reveals [新进入画面的元素], while [离开或偏移的旧元素]." — 描述过渡和画面变化。
+5. "High resolution, realistic lighting." — 质量后缀。
+
+范例 final_prompt（look_right）：
+"{example_prompt}"
+
+关键要求：
+- 描述具体的物体、颜色、纹理、空间位置，而非抽象概念。
+- 必须描述镜头运动过程中什么进入画面、什么离开画面。
+- 保持为一段自然的英文段落，不要使用列表或分点。
+- final_prompt 必须用英文书写。
 
 只输出 JSON：
 {{
@@ -603,11 +612,14 @@ def main() -> None:
         else:
             tp_size = 1
 
+    rejected_json_path = output_json_dir / output_json_name.replace(".json", "_rejected.json")
+
     print(f"[Init] input_csv={input_csv}")
     print(f"[Init] dataset_root={dataset_root}")
     print(f"[Init] model={model_path}")
     print(f"[Init] language={language}, batch_size={batch_size}, max_items={max_items}, max_prompts_per_image={max_prompts}")
     print(f"[Init] output_json={output_json_path}")
+    print(f"[Init] rejected_json={rejected_json_path}")
     print(f"[Init] output_images={output_image_dir}")
 
     processor = AutoProcessor.from_pretrained(model_path, trust_remote_code=True)
@@ -638,6 +650,7 @@ def main() -> None:
         rows = rows[:max_items]
 
     output_records: List[Dict[str, Any]] = []
+    rejected_records: List[Dict[str, Any]] = []
     processed = 0
     kept_images = 0
 
@@ -650,17 +663,20 @@ def main() -> None:
         for row_index, row in enumerate(chunk, start=start + 1):
             rel_path = normalize_rel_path(row.get("saved_image_path", ""))
             if not rel_path:
+                print(f"[Skip] row {row_index}: saved_image_path is empty")
                 continue
 
             source_path = dataset_root / rel_path
             if not source_path.exists():
+                print(f"[Skip] row {row_index}: file not found: {source_path}")
                 continue
 
             caption = safe_text(row.get("llava_cap")) or safe_text(row.get("name"))
 
             try:
                 image = Image.open(source_path).convert("RGB")
-            except Exception:
+            except Exception as e:
+                print(f"[Skip] row {row_index}: failed to open image {source_path}: {e}")
                 continue
 
             instruction = build_quality_instruction(language, max_prompts, caption)
@@ -702,8 +718,33 @@ def main() -> None:
             raw_text = out.outputs[0].text if out.outputs else ""
             quality_result = parse_quality_result(raw_text, max_prompts)
             if not quality_result["quality_pass"]:
+                rejected_records.append({
+                    "row_index": meta["row_index"],
+                    "video_id": meta.get("video_id", ""),
+                    "noun_cls": meta.get("noun_cls", ""),
+                    "verb_cls": meta.get("verb_cls", ""),
+                    "saved_image_path": meta.get("saved_image_path", ""),
+                    "caption": meta.get("caption", ""),
+                    "reject_reason": "quality_pass=false",
+                    "quality_score": quality_result.get("quality_score"),
+                    "quality_reasons": quality_result.get("quality_reasons", []),
+                    "model_raw_output": raw_text,
+                })
                 continue
             if not quality_result["suitable"]:
+                rejected_records.append({
+                    "row_index": meta["row_index"],
+                    "video_id": meta.get("video_id", ""),
+                    "noun_cls": meta.get("noun_cls", ""),
+                    "verb_cls": meta.get("verb_cls", ""),
+                    "saved_image_path": meta.get("saved_image_path", ""),
+                    "caption": meta.get("caption", ""),
+                    "reject_reason": "suitable=false",
+                    "quality_score": quality_result.get("quality_score"),
+                    "quality_reasons": quality_result.get("quality_reasons", []),
+                    "suitability_reasons": quality_result.get("suitability_reasons", []),
+                    "model_raw_output": raw_text,
+                })
                 continue
 
             recommended_actions = quality_result["recommended_actions"]
@@ -737,7 +778,8 @@ def main() -> None:
         if not prompt_inputs:
             if processed % save_every == 0:
                 save_json(output_json_path, output_records)
-                print(f"[Progress] processed={processed} kept_images={kept_images} prompts={len(output_records)}")
+                save_json(rejected_json_path, rejected_records)
+                print(f"[Progress] processed={processed} kept={kept_images} rejected={len(rejected_records)} prompts={len(output_records)}")
             continue
 
         prompt_outputs = llm.generate(prompt_inputs, sampling_params=sampling, use_tqdm=False)
@@ -784,14 +826,18 @@ def main() -> None:
 
         if processed % save_every == 0:
             save_json(output_json_path, output_records)
-            print(f"[Progress] processed={processed} kept_images={kept_images} prompts={len(output_records)}")
+            save_json(rejected_json_path, rejected_records)
+            print(f"[Progress] processed={processed} kept={kept_images} rejected={len(rejected_records)} prompts={len(output_records)}")
 
     save_json(output_json_path, output_records)
+    save_json(rejected_json_path, rejected_records)
     print("[Done] Build finished.")
     print(f"[Done] processed={processed}")
     print(f"[Done] kept_images={kept_images}")
+    print(f"[Done] rejected={len(rejected_records)}")
     print(f"[Done] prompts={len(output_records)}")
     print(f"[Done] json={output_json_path}")
+    print(f"[Done] rejected_json={rejected_json_path}")
 
 
 if __name__ == "__main__":

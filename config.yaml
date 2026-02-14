@@ -1,13 +1,13 @@
 paths:
-  input_csv: "/media/sata2/datasets/action_1k/clustered_metadata.csv"
+  input_csv: "/data/binwan/Project/clustered_metadata.csv"
   input_quality_json: "/media/sata2/wys/interactive/synthetic_pipeline/json/clustered_metadata_quality_judged.json"
-  dataset_root: "/media/sata2/datasets/action_1k"
-  output_json_dir: "/media/sata2/wys/interactive/synthetic_pipeline/json"
-  output_image_dir: "/media/sata2/wys/interactive/synthetic_pipeline/images"
+  dataset_root: "/data/binwan/Project"
+  output_json_dir: "/data/binwan/Project/json"
+  output_image_dir: "/data/binwan/Project/images"
   output_json_name: "i2v_prompt_dataset_zh.json"
 
 model:
-  path: "/media/sata2/models/Qwen3-VL-30B-A3B-Instruct"
+  path: "/data/binwan/Project/models/hub/models--Qwen--Qwen3-VL-30B-A3B-Instruct/snapshots/9c4b90e1e4ba969fd3b5378b57d966d725f1b86c"
 
 runtime:
   tensor_parallel_size: null
@@ -24,7 +24,7 @@ runtime:
   disable_log_stats: true
 
 judge:
-  model_path: "/media/sata2/models/Qwen3-VL-30B-A3B-Instruct"
+  model_path: "/data/binwan/Project/models/hub/models--Qwen--Qwen3-VL-30B-A3B-Instruct/snapshots/9c4b90e1e4ba969fd3b5378b57d966d725f1b86c"
   tensor_parallel_size: null  # null means auto-use all visible GPUs
   gpu_memory_utilization: 0.9
   max_model_len: 8192

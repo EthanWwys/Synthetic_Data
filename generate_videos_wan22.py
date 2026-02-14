@@ -1,3 +1,5 @@
+
+
 import argparse
 import json
 import os
@@ -19,16 +21,16 @@ except Exception:
 
 
 # Defaults aligned with edit_pipeline/optimization.py
-DEFAULT_INPUT_JSON = "/media/sata2/wys/interactive/synthetic_pipeline/json/i2v_prompt_dataset_zh.json"
-DEFAULT_OUTPUT_DIR = "/media/sata2/wys/interactive/synthetic_pipeline/videos"
-DEFAULT_DATASET_ROOT = "/media/sata2/datasets/action_1k"
+DEFAULT_INPUT_JSON = "/data/binwan/Project/json/i2v_prompt_dataset_zh.json"
+DEFAULT_OUTPUT_DIR = "/data/binwan/Project/synthetic_pipeline/videos"
+DEFAULT_DATASET_ROOT = "/data/binwan/Project"
 
 DEFAULT_MODEL_CANDIDATES = [
-    "/media/sata2/models/wan2.2/diffusers/hub/models--Wan-AI--Wan2.2-I2V-A14B-Diffusers/snapshots/596658fd9ca6b7b71d5057529bbf319ecbc61d74",
+    "/data/binwan/Project/models/Wan2.2-I2V-A14B-Diffusers"
 ]
 
 DEFAULT_LORA_CANDIDATES = [
-    "/media/sata2/models/wan2.2/wan2.2/lora/hub/models--lightx2v--Wan2.2-Lightning/snapshots/18bccf8884ec0a078eed79785eb4ef13ea16ce1e/Wan2.2-I2V-A14B-4steps-lora-rank64-Seko-V1",
+    "/data/binwan/Project/models/hub/models--lightx2v--Wan2.2-Lightning/snapshots/18bccf8884ec0a078eed79785eb4ef13ea16ce1e/Wan2.2-I2V-A14B-4steps-lora-rank64-Seko-V1",
 ]
 
 # Generation defaults aligned with optimization.py
@@ -38,6 +40,7 @@ DEFAULT_FPS = 16
 DEFAULT_INFERENCE_STEPS = 5
 DEFAULT_GUIDANCE_SCALE = 1.0
 DEFAULT_NEGATIVE_PROMPT = "oversaturated, overexposed, static shot, blurry details, artifacts"
+DEFAULT_LORA_WEIGHT_NAME = "low_noise_model.safetensors"
 DEFAULT_LORA_FUSION_SCALE = 5.0
 DEFAULT_SCHEDULER_SHIFT = 8.0
 
@@ -160,14 +163,15 @@ def load_pipeline(args: argparse.Namespace) -> Tuple[WanImageToVideoPipeline, st
         if lora_path is None:
             print("[Warn] No usable LoRA path found. Continue without LoRA.")
         else:
-            print(f"[Init] Loading LoRA from: {lora_path}")
-            pipe.load_lora_weights(lora_path, adapter_name="lightx2v")
+            lora_wn = getattr(args, "lora_weight_name", DEFAULT_LORA_WEIGHT_NAME)
+            print(f"[Init] Loading LoRA from: {lora_path}  (weight_name={lora_wn})")
+            pipe.load_lora_weights(lora_path, weight_name=lora_wn, adapter_name="lightx2v")
 
             has_transformer_2_lora = False
             if hasattr(pipe, "transformer_2") and pipe.transformer_2 is not None:
                 try:
                     pipe.load_lora_weights(
-                        lora_path, adapter_name="lightx2v_2", load_into_transformer_2=True
+                        lora_path, weight_name=lora_wn, adapter_name="lightx2v_2", load_into_transformer_2=True
                     )
                     has_transformer_2_lora = True
                 except Exception as exc:
@@ -264,6 +268,8 @@ def main() -> None:
     parser.add_argument("--model_path", default="")
     parser.add_argument("--lora_path", default="")
     parser.add_argument("--disable_lora", action="store_true")
+    parser.add_argument("--lora_weight_name", default=DEFAULT_LORA_WEIGHT_NAME,
+                        help="Which .safetensors file to load from LoRA dir (low_noise_model or high_noise_model)")
     parser.add_argument("--lora_fusion_scale", type=float, default=DEFAULT_LORA_FUSION_SCALE)
 
     parser.add_argument("--seed", type=int, default=DEFAULT_SEED)
