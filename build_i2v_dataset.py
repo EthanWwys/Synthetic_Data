@@ -216,21 +216,41 @@ You are an i2v (image-to-video) image quality and viewpoint direction judge.
 
 Goal:
 1. Judge image quality first.
-2. For high-quality images, analyze the CURRENT VIEWPOINT to decide which directions the camera could naturally turn.
+2. For high-quality images, determine the current camera tilt, then decide which directions the camera could naturally turn to reveal NEW, UNSEEN content.
 
 Quality criteria:
 - sharp and clear image
 - bright and usable lighting
 - not severely blurred, over/under exposed, noisy
 
-Viewpoint direction analysis — judge ONLY from the current camera perspective:
-- look_left: the scene's spatial layout suggests meaningful content extends to the left (e.g. the scene continues leftward, or the current framing leans right)
-- look_right: the scene's spatial layout suggests meaningful content extends to the right
-- look_up: the current viewpoint is angled slightly downward or level, and looking up would reveal sky, ceiling, upper structures, or higher parts of the scene
-- look_down: the current viewpoint is angled slightly upward or level, and looking down would reveal ground, floor, lower objects, or closer foreground
+Step-by-step viewpoint analysis:
+
+**Step A: Determine current camera vertical tilt.**
+Classify the camera's vertical angle as one of:
+- "looking_down": the camera is tilted downward (e.g. looking at a table, floor, hands, objects below — common in first-person/egocentric views)
+- "level": the camera is roughly horizontal
+- "looking_up": the camera is tilted upward (e.g. looking at sky, ceiling, upper walls)
+
+**Step B: Based on the tilt from Step A, decide vertical actions.**
+
+CRITICAL RULES — read carefully:
+- If the camera is "looking_down" or heavily tilted downward:
+  → DO recommend look_up (tilting up would reveal new unseen content above: sky, ceiling, upper walls, shelves, etc.)
+  → Do NOT recommend look_down (the view is already showing downward content; tilting down further reveals nothing new)
+- If the camera is "looking_up" or heavily tilted upward:
+  → DO recommend look_down (tilting down would reveal new unseen content below: ground, floor, objects, etc.)
+  → Do NOT recommend look_up (the view is already showing upward content)
+- If the camera is "level":
+  → Both look_up and look_down are possible if there is meaningful content in those directions
+
+**Step C: Decide horizontal and approach actions.**
+- look_left: the scene's spatial layout suggests meaningful unseen content extends to the left
+- look_right: the scene's spatial layout suggests meaningful unseen content extends to the right
 - approach_focus: there is a clear foreground subject that would benefit from moving closer
 
-Select 1 to {max_prompts} directions that are MOST NATURAL given the current viewpoint. Do NOT select a direction if the current view already fully shows that side.
+The core principle: recommend directions that reveal NEW content not currently visible. Do NOT recommend a direction where the camera is already pointing.
+
+Select 1 to {max_prompts} directions. Each must be unique.
 
 Allowed action_type enum ONLY:
 - look_up
@@ -244,8 +264,9 @@ Output JSON only:
   "quality_pass": true or false,
   "quality_score": 0-10,
   "quality_reasons": ["..."],
+  "current_vertical_tilt": "looking_down" or "level" or "looking_up",
   "suitable": true or false,
-  "suitability_reasons": ["why these directions are natural from the current viewpoint"],
+  "suitability_reasons": ["based on the current tilt and scene layout, why these directions reveal new content"],
   "recommended_actions": ["1 to {max_prompts} action_type values, unique"]
 }}
 
@@ -260,21 +281,41 @@ Reference caption (secondary only):
 
 目标：
 1. 先判断画面质量。
-2. 对质量高的图片，根据当前视角分析镜头应该自然地朝哪些方向转动。
+2. 对质量高的图片，先判断当前相机的俯仰角度，再决定镜头应该朝哪些方向转动以展示新的、当前看不到的内容。
 
 质量标准：
 - 画面清晰锐利
 - 光线明亮可用
 - 不能严重模糊、曝光异常、噪点严重
 
-视角方向分析 — 仅根据当前画面的视角判断：
-- look_left：当前画面的空间布局表明左侧有有意义的延伸内容（如场景向左延续，或构图偏右）
-- look_right：当前画面的空间布局表明右侧有有意义的延伸内容
-- look_up：当前视角略微朝下或水平，向上看能看到天空、天花板、高处结构等
-- look_down：当前视角略微朝上或水平，向下看能看到地面、地板、低处物体或前景细节
+分步视角分析：
+
+**步骤 A：判断当前相机的垂直俯仰角度。**
+将相机的垂直角度分类为：
+- "looking_down"（朝下）：相机向下倾斜（如俯视桌面、地面、手部操作、脚下物体 —— 第一人称/自我中心视角常见）
+- "level"（水平）：相机大致水平
+- "looking_up"（朝上）：相机向上倾斜（如仰视天空、天花板、高处墙壁）
+
+**步骤 B：根据步骤 A 的俯仰判断，决定垂直方向动作。**
+
+关键规则 — 请务必严格遵守：
+- 如果相机"朝下"或明显向下倾斜（如俯视桌面、手部操作等）：
+  → 应该推荐 look_up（向上看可以展示当前看不到的上方内容：天空、天花板、墙壁上方、货架等）
+  → 禁止推荐 look_down（画面已经在展示向下的内容，继续向下看不会带来新信息）
+- 如果相机"朝上"或明显向上倾斜：
+  → 应该推荐 look_down（向下看可以展示当前看不到的下方内容：地面、物体等）
+  → 禁止推荐 look_up（画面已经在展示向上的内容）
+- 如果相机"水平"：
+  → look_up 和 look_down 都可以推荐（如果相应方向有有意义的内容）
+
+**步骤 C：决定水平方向和靠近动作。**
+- look_left：场景的空间布局表明左侧有当前看不到的有意义内容
+- look_right：场景的空间布局表明右侧有当前看不到的有意义内容
 - approach_focus：画面中有明确的前景主体，靠近它能获得更好的细节
 
-从当前视角出发，选择 1 到 {max_prompts} 个最自然的方向。如果当前画面已经完整展示了某个方向，则不要选择该方向。
+核心原则：推荐能够展示当前画面中看不到的新内容的方向。不要推荐相机已经在指向的方向。
+
+从当前视角出发，选择 1 到 {max_prompts} 个方向，每个方向不重复。
 
 action_type 只能从以下枚举选择：
 - look_up
@@ -288,8 +329,9 @@ action_type 只能从以下枚举选择：
   "quality_pass": true 或 false,
   "quality_score": 0-10,
   "quality_reasons": ["..."],
+  "current_vertical_tilt": "looking_down" 或 "level" 或 "looking_up",
   "suitable": true 或 false,
-  "suitability_reasons": ["从当前视角出发，为什么这些方向是自然的"],
+  "suitability_reasons": ["基于当前俯仰角度和场景布局，为什么这些方向能展示新内容"],
   "recommended_actions": ["1 到 {max_prompts} 个动作枚举值，互不重复"]
 }}
 
@@ -411,6 +453,27 @@ final_prompt 必须严格遵循以下结构（请仔细研究范例）：
 """.strip()
 
 
+def enforce_tilt_action_consistency(tilt: str, actions: List[str]) -> List[str]:
+    """Remove actions that contradict the detected vertical tilt, and add
+    the correct vertical action if missing and the tilt is clear."""
+    corrected = list(actions)
+
+    if tilt == "looking_down":
+        # Camera already points down → remove look_down, ensure look_up
+        if "look_down" in corrected:
+            corrected.remove("look_down")
+        if "look_up" not in corrected:
+            corrected.append("look_up")
+    elif tilt == "looking_up":
+        # Camera already points up → remove look_up, ensure look_down
+        if "look_up" in corrected:
+            corrected.remove("look_up")
+        if "look_down" not in corrected:
+            corrected.append("look_down")
+
+    return corrected
+
+
 def parse_quality_result(raw_text: str, max_prompts: int) -> Dict[str, Any]:
     parsed = extract_json_block(raw_text)
     if not isinstance(parsed, dict):
@@ -418,6 +481,7 @@ def parse_quality_result(raw_text: str, max_prompts: int) -> Dict[str, Any]:
             "quality_pass": False,
             "quality_score": None,
             "quality_reasons": ["json_parse_failed"],
+            "current_vertical_tilt": "",
             "suitable": False,
             "suitability_reasons": ["json_parse_failed"],
             "recommended_actions": [],
@@ -430,6 +494,10 @@ def parse_quality_result(raw_text: str, max_prompts: int) -> Dict[str, Any]:
     if not isinstance(quality_reasons, list):
         quality_reasons = [safe_text(quality_reasons)] if safe_text(quality_reasons) else []
 
+    current_vertical_tilt = safe_text(parsed.get("current_vertical_tilt", "")).lower()
+    if current_vertical_tilt not in {"looking_down", "level", "looking_up"}:
+        current_vertical_tilt = ""
+
     suitable = to_bool(parsed.get("suitable", False))
     suitability_reasons = parsed.get("suitability_reasons", [])
     if not isinstance(suitability_reasons, list):
@@ -441,10 +509,17 @@ def parse_quality_result(raw_text: str, max_prompts: int) -> Dict[str, Any]:
     if not suitable:
         recommended_actions = []
 
+    # Post-hoc consistency: enforce tilt ↔ vertical action coherence
+    if current_vertical_tilt and recommended_actions:
+        recommended_actions = enforce_tilt_action_consistency(current_vertical_tilt, recommended_actions)
+        # Re-cap to max_prompts after possible addition
+        recommended_actions = recommended_actions[:max_prompts]
+
     return {
         "quality_pass": quality_pass,
         "quality_score": quality_score,
         "quality_reasons": quality_reasons,
+        "current_vertical_tilt": current_vertical_tilt,
         "suitable": suitable,
         "suitability_reasons": suitability_reasons,
         "recommended_actions": recommended_actions,
@@ -770,6 +845,7 @@ def main() -> None:
                     **meta,
                     "quality_score": quality_result["quality_score"],
                     "quality_reasons": quality_result["quality_reasons"],
+                    "current_vertical_tilt": quality_result["current_vertical_tilt"],
                     "suitability_reasons": quality_result["suitability_reasons"],
                     "recommended_actions": recommended_actions,
                 }
@@ -814,6 +890,7 @@ def main() -> None:
                         "caption": meta["caption"],
                         "quality_score": meta["quality_score"],
                         "quality_reasons": meta["quality_reasons"],
+                        "current_vertical_tilt": meta.get("current_vertical_tilt", ""),
                         "suitability_reasons": meta["suitability_reasons"],
                         "action_type": prompt_item["action_type"],
                         "scene_description": prompt_item["scene_description"],
